@@ -3,6 +3,10 @@ import next from "next";
 import { WebSocket, WebSocketServer } from "ws";
 
 const port = Number.parseInt(process.env.PORT ?? "3000", 10);
+const websocketPort = Number.parseInt(
+  process.env.WEBSOCKET_PORT ?? String(port + 1),
+  10,
+);
 const dev =
   process.argv.includes("--dev") || process.env.NODE_ENV !== "production";
 
@@ -21,7 +25,6 @@ const app = next({
   dev,
   port,
   hostname: "localhost",
-  httpServer,
 });
 const handle = app.getRequestHandler();
 
@@ -92,7 +95,7 @@ app.prepare().then(() => {
   handleRequest = handle;
   const handleUpgrade = app.getUpgradeHandler();
 
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ port: websocketPort });
 
   wss.on("connection", (socket) => {
     socket.roomCode = null;
@@ -168,15 +171,6 @@ app.prepare().then(() => {
   });
 
   httpServer.on("upgrade", (req, socket, head) => {
-    const path = req.url?.split("?")[0];
-
-    if (path === "/api/ws") {
-      wss.handleUpgrade(req, socket, head, (client) => {
-        wss.emit("connection", client, req);
-      });
-      return;
-    }
-
     handleUpgrade(req, socket, head).catch(() => {
       socket.destroy();
     });
@@ -185,6 +179,9 @@ app.prepare().then(() => {
   httpServer.listen(port, () => {
     console.log(
       `> Server listening at http://localhost:${port} (${dev ? "development" : "production"})`,
+    );
+    console.log(
+      `> Pomodoro WebSocket listening at ws://localhost:${websocketPort}`,
     );
   });
 });

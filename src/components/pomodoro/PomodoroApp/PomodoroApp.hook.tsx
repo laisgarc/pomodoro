@@ -143,6 +143,10 @@ export function usePomodoroApp() {
 
   useEffect(() => {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const socketUrl =
+      process.env.NODE_ENV === "development"
+        ? `ws://${window.location.hostname}:3001`
+        : `${protocol}//${window.location.host}/api/ws`;
     let disposed = false;
 
     function receiveTimerState(state: TimerState) {
@@ -158,12 +162,15 @@ export function usePomodoroApp() {
     const connect = () => {
       if (disposed) return;
 
-      const socket = new WebSocket(
-        `${protocol}//${window.location.host}/api/ws`,
-      );
+      const socket = new WebSocket(socketUrl);
       socketRef.current = socket;
 
       socket.addEventListener("open", () => {
+        if (disposed || socketRef.current !== socket) {
+          socket.close();
+          return;
+        }
+
         setSocketReady(true);
         reconnectAttemptsRef.current = 0;
 
@@ -178,6 +185,10 @@ export function usePomodoroApp() {
       });
 
       socket.addEventListener("close", () => {
+        if (socketRef.current !== socket) {
+          return;
+        }
+
         setSocketReady(false);
         setMemberCount(1);
         socketRef.current = null;
@@ -213,14 +224,20 @@ export function usePomodoroApp() {
     };
 
     connect();
+    const socketStatusInterval = window.setInterval(() => {
+      const socket = socketRef.current;
+      setSocketReady(socket?.readyState === WebSocket.OPEN);
+    }, 250);
 
     return () => {
       disposed = true;
+      window.clearInterval(socketStatusInterval);
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
       }
-      socketRef.current?.close();
+      const activeSocket = socketRef.current;
       socketRef.current = null;
+      activeSocket?.close();
     };
   }, []);
 
