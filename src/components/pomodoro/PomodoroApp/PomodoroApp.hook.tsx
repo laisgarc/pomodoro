@@ -39,6 +39,23 @@ export function usePomodoroApp() {
   const reconnectAttemptsRef = useRef(0);
   const isReceivingRef = useRef(false);
   const startAudioRef = useRef<HTMLAudioElement | null>(null);
+  const timerStateRef = useRef<TimerState>({
+    mode: "pomodoro",
+    secondsLeft: DURATIONS.pomodoro,
+    running: false,
+    endsAt: null,
+    focusCount: 0,
+  });
+
+  useEffect(() => {
+    timerStateRef.current = {
+      mode,
+      secondsLeft,
+      running,
+      endsAt,
+      focusCount: tomatoes,
+    };
+  }, [endsAt, mode, running, secondsLeft, tomatoes]);
 
   const playBellSound = useCallback(() => {
     startAudioRef.current ??= new Audio(
@@ -68,7 +85,9 @@ export function usePomodoroApp() {
         socketRef.current?.readyState === WebSocket.OPEN &&
         !isReceivingRef.current
       ) {
-        socketRef.current.send(JSON.stringify({ type: "STATE", ...state }));
+        socketRef.current.send(
+          JSON.stringify({ type: "STATE", ...state, sentAt: Date.now() }),
+        );
       }
     },
     [roomCode],
@@ -132,10 +151,12 @@ export function usePomodoroApp() {
         : `${protocol}//${window.location.host}/api/ws`;
     let disposed = false;
 
-    function receiveTimerState(state: TimerState) {
+    function receiveTimerState(state: TimerState, serverTime?: number) {
       const receivedEndsAt =
         state.running && Number.isFinite(state.endsAt)
-          ? state.endsAt
+          ? Number.isFinite(serverTime)
+            ? Date.now() + (state.endsAt! - serverTime!)
+            : state.endsAt
           : state.running
             ? Date.now() + state.secondsLeft * 1000
             : null;
@@ -203,11 +224,21 @@ export function usePomodoroApp() {
             pendingRoomRef.current = message.roomCode;
             setRoomCode(message.roomCode);
             setMemberCount(message.memberCount ?? 1);
-            if (message.state) receiveTimerState(message.state);
+            if (message.state) {
+              receiveTimerState(message.state, message.serverTime);
+            } else {
+              socket.send(
+                JSON.stringify({
+                  type: "STATE",
+                  ...timerStateRef.current,
+                  sentAt: Date.now(),
+                }),
+              );
+            }
           } else if (message.type === "MEMBER_COUNT") {
             setMemberCount(message.memberCount ?? 1);
           } else if (message.type === "STATE") {
-            receiveTimerState(message);
+            receiveTimerState(message, message.serverTime);
           }
         } catch {
           // Payloads inválidos não devem interromper o timer.
