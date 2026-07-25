@@ -22,7 +22,7 @@ function playTimerChime(audioContext: AudioContext) {
   const masterGain = audioContext.createGain();
 
   masterGain.gain.setValueAtTime(0.0001, now);
-  masterGain.gain.exponentialRampToValueAtTime(0.16, now + 0.015);
+  masterGain.gain.exponentialRampToValueAtTime(1, now + 0.015);
   masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
   masterGain.connect(audioContext.destination);
 
@@ -52,6 +52,24 @@ function playTimerChime(audioContext: AudioContext) {
   });
 }
 
+function playStartSound(audioContext: AudioContext) {
+  const now = audioContext.currentTime;
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(523.25, now);
+  oscillator.frequency.exponentialRampToValueAtTime(659.25, now + 0.12);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(1, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+  oscillator.start(now);
+  oscillator.stop(now + 0.22);
+}
+
 export function usePomodoroApp() {
   const [mode, setMode] = useState<TimerMode>("pomodoro");
   const [secondsLeft, setSecondsLeft] = useState(DURATIONS.pomodoro);
@@ -67,21 +85,27 @@ export function usePomodoroApp() {
 
   const socketRef = useRef<WebSocket | null>(null);
   const pendingRoomRef = useRef<string | null>(null);
-  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const reconnectAttemptsRef = useRef(0);
   const isReceivingRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
 
-  function prepareAudio() {
+  async function prepareAudio() {
     audioContextRef.current ??= new AudioContext();
 
     if (audioContextRef.current.state === "suspended") {
-      void audioContextRef.current.resume();
+      await audioContextRef.current.resume();
     }
+
+    return audioContextRef.current;
   }
 
   useEffect(() => {
-    const minutes = Math.floor(secondsLeft / 60).toString().padStart(2, "0");
+    const minutes = Math.floor(secondsLeft / 60)
+      .toString()
+      .padStart(2, "0");
     const seconds = (secondsLeft % 60).toString().padStart(2, "0");
     const { emoji, label } = MODE_TAB_METADATA[mode];
 
@@ -110,8 +134,7 @@ export function usePomodoroApp() {
         return;
       }
 
-      const completedFocusCount =
-        mode === "pomodoro" ? tomatoes + 1 : tomatoes;
+      const completedFocusCount = mode === "pomodoro" ? tomatoes + 1 : tomatoes;
       const nextMode: TimerMode =
         mode === "pomodoro"
           ? completedFocusCount % 4 === 0
@@ -280,7 +303,7 @@ export function usePomodoroApp() {
     const nextSeconds = secondsLeft === 0 ? DURATIONS[mode] : secondsLeft;
     const nextRunning = secondsLeft === 0 || !running;
     if (nextRunning) {
-      prepareAudio();
+      void prepareAudio().then(playStartSound);
     }
     setSecondsLeft(nextSeconds);
     setRunning(nextRunning);
