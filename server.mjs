@@ -158,6 +158,8 @@ app.prepare().then(() => {
           mode: msg.mode,
           secondsLeft: Number(msg.secondsLeft ?? 0),
           running: Boolean(msg.running),
+          endsAt: msg.running ? Number(msg.endsAt) : null,
+          focusCount: Number(msg.focusCount ?? 0),
         };
 
         room.state = nextState;

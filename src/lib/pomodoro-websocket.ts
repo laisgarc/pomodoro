@@ -7,6 +7,8 @@ type TimerState = {
   mode: TimerMode;
   secondsLeft: number;
   running: boolean;
+  endsAt: number | null;
+  focusCount: number;
 };
 
 type Connection = {
@@ -80,12 +82,18 @@ function isTimerMode(value: unknown): value is TimerMode {
 
 function parseTimerState(message: Record<string, unknown>): TimerState | null {
   const secondsLeft = Number(message.secondsLeft);
+  const running = Boolean(message.running);
+  const endsAt = message.endsAt === null ? null : Number(message.endsAt);
+  const focusCount = Number(message.focusCount ?? 0);
 
   if (
     !isTimerMode(message.mode) ||
     !Number.isFinite(secondsLeft) ||
     secondsLeft < 0 ||
-    secondsLeft > 3_600
+    secondsLeft > 3_600 ||
+    (running && !Number.isFinite(endsAt)) ||
+    !Number.isInteger(focusCount) ||
+    focusCount < 0
   ) {
     return null;
   }
@@ -93,7 +101,9 @@ function parseTimerState(message: Record<string, unknown>): TimerState | null {
   return {
     mode: message.mode,
     secondsLeft: Math.floor(secondsLeft),
-    running: Boolean(message.running),
+    running,
+    endsAt: running ? endsAt : null,
+    focusCount,
   };
 }
 
@@ -151,7 +161,9 @@ async function readRoomState(roomCode: string) {
   if (!rawState) return null;
 
   try {
-    return JSON.parse(rawState) as TimerState;
+    return parseTimerState(
+      JSON.parse(rawState) as Record<string, unknown>,
+    );
   } catch {
     return null;
   }

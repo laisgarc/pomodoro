@@ -4,10 +4,12 @@ export type TimerState = {
   mode: TimerMode;
   secondsLeft: number;
   running: boolean;
+  endsAt: number | null;
+  focusCount: number;
 };
 
 export const DURATIONS: Record<TimerMode, number> = {
-  pomodoro: 25 * 60,
+  pomodoro: 15 * 60,
   short: 5 * 60,
   long: 15 * 60,
 };
