@@ -170,7 +170,7 @@ app.prepare().then(() => {
   httpServer.on("upgrade", (req, socket, head) => {
     const path = req.url?.split("?")[0];
 
-    if (path === "/ws") {
+    if (path === "/api/ws") {
       wss.handleUpgrade(req, socket, head, (client) => {
         wss.emit("connection", client, req);
       });

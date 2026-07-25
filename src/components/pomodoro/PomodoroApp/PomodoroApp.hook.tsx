@@ -158,7 +158,9 @@ export function usePomodoroApp() {
     const connect = () => {
       if (disposed) return;
 
-      const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+      const socket = new WebSocket(
+        `${protocol}//${window.location.host}/api/ws`,
+      );
       socketRef.current = socket;
 
       socket.addEventListener("open", () => {

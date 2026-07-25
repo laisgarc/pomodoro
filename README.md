@@ -60,7 +60,7 @@ npm run dev
 
 Acesse [http://localhost:3000](http://localhost:3000).
 
-O projeto utiliza um servidor Node personalizado para servir o Next.js e o endpoint WebSocket `/ws` na mesma porta.
+O projeto utiliza um servidor Node personalizado para servir o Next.js e o endpoint WebSocket `/api/ws` na mesma porta durante o desenvolvimento local.
 
 ## Scripts
 
@@ -92,7 +92,29 @@ npm run dev
 4. Em outro navegador ou dispositivo, escolha **Entrar na sala de um amigo**.
 5. Informe o mesmo código.
 
-As salas e seus estados são mantidos em memória pelo servidor. Eles são removidos quando todos os participantes saem e não sobrevivem a uma reinicialização do servidor.
+Em produção, salas, presença e estado são compartilhados entre as instâncias da aplicação por Redis. Sem `REDIS_URL`, o servidor utiliza memória local como fallback e só sincroniza participantes conectados à mesma instância.
+
+## Deploy na Vercel
+
+O endpoint `/api/ws` utiliza `experimental_upgradeWebSocket`, da biblioteca oficial `@vercel/functions`.
+
+Para que participantes conectados a diferentes instâncias da Vercel compartilhem a mesma sala, configure um banco Redis:
+
+1. Abra o projeto no painel da Vercel.
+2. Acesse **Storage** ou **Marketplace**.
+3. Adicione uma integração Redis compatível, como Upstash.
+4. Confirme que a variável `REDIS_URL` foi criada para os ambientes desejados.
+5. Faça um novo deploy.
+
+Também é possível cadastrar a variável manualmente:
+
+```text
+REDIS_URL=rediss://usuario:senha@host:porta
+```
+
+Não exponha essa variável no cliente e não use o prefixo `NEXT_PUBLIC_`.
+
+Conexões WebSocket da Vercel são encerradas quando a Function atinge sua duração máxima. O cliente reconecta automaticamente, entra novamente na sala e utiliza atraso exponencial entre tentativas.
 
 ## Testando o final de um ciclo
 
@@ -151,3 +173,5 @@ npm run start
 ```
 
 O servidor de produção utiliza a variável de ambiente `PORT` quando definida e, por padrão, inicia na porta `3000`.
+
+Na Vercel, o `server.mjs` não é utilizado: o Next.js é servido pela plataforma e o WebSocket é tratado pela Route Handler `src/app/api/ws/route.ts`.
