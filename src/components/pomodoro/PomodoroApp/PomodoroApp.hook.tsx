@@ -17,45 +17,11 @@ function generateRoomCode() {
   ).join("");
 }
 
-function playTimerChime(audioContext: AudioContext) {
-  const now = audioContext.currentTime;
-  const masterGain = audioContext.createGain();
-
-  masterGain.gain.setValueAtTime(0.0001, now);
-  masterGain.gain.exponentialRampToValueAtTime(0.16, now + 0.015);
-  masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
-  masterGain.connect(audioContext.destination);
-
-  [
-    { frequency: 880, start: 0, duration: 0.22 },
-    { frequency: 1174.66, start: 0.24, duration: 0.5 },
-  ].forEach(({ frequency, start, duration }) => {
-    const oscillator = audioContext.createOscillator();
-    const noteGain = audioContext.createGain();
-    const startsAt = now + start;
-    const endsAt = startsAt + duration;
-
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(frequency, startsAt);
-    oscillator.frequency.exponentialRampToValueAtTime(
-      frequency * 0.995,
-      endsAt,
-    );
-    noteGain.gain.setValueAtTime(0.0001, startsAt);
-    noteGain.gain.exponentialRampToValueAtTime(1, startsAt + 0.015);
-    noteGain.gain.exponentialRampToValueAtTime(0.0001, endsAt);
-
-    oscillator.connect(noteGain);
-    noteGain.connect(masterGain);
-    oscillator.start(startsAt);
-    oscillator.stop(endsAt);
-  });
-}
-
 export function usePomodoroApp() {
   const [mode, setMode] = useState<TimerMode>("pomodoro");
   const [secondsLeft, setSecondsLeft] = useState(DURATIONS.pomodoro);
   const [running, setRunning] = useState(false);
+  const [endsAt, setEndsAt] = useState<number | null>(null);
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [joinInput, setJoinInput] = useState("");
   const [memberCount, setMemberCount] = useState(1);
@@ -67,21 +33,28 @@ export function usePomodoroApp() {
 
   const socketRef = useRef<WebSocket | null>(null);
   const pendingRoomRef = useRef<string | null>(null);
-  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const reconnectAttemptsRef = useRef(0);
   const isReceivingRef = useRef(false);
-  const audioContextRef = useRef<AudioContext | null>(null);
+  const startAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  function prepareAudio() {
-    audioContextRef.current ??= new AudioContext();
-
-    if (audioContextRef.current.state === "suspended") {
-      void audioContextRef.current.resume();
-    }
-  }
+  const playBellSound = useCallback(() => {
+    startAudioRef.current ??= new Audio(
+      "/floraphonic-hotel-bell-ding-2-202586.mp3",
+    );
+    startAudioRef.current.currentTime = 0;
+    startAudioRef.current.volume = 0.7;
+    void startAudioRef.current.play().catch(() => {
+      // O timer continua funcionando caso o navegador bloqueie o áudio.
+    });
+  }, []);
 
   useEffect(() => {
-    const minutes = Math.floor(secondsLeft / 60).toString().padStart(2, "0");
+    const minutes = Math.floor(secondsLeft / 60)
+      .toString()
+      .padStart(2, "0");
     const seconds = (secondsLeft % 60).toString().padStart(2, "0");
     const { emoji, label } = MODE_TAB_METADATA[mode];
 
@@ -104,42 +77,52 @@ export function usePomodoroApp() {
   useEffect(() => {
     if (!running) return;
 
-    const timeout = setTimeout(() => {
-      if (secondsLeft > 1) {
-        setSecondsLeft(secondsLeft - 1);
+    const updateTimer = () => {
+      const remainingSeconds = Math.max(
+        0,
+        Math.ceil(((endsAt ?? Date.now()) - Date.now()) / 1000),
+      );
+
+      if (remainingSeconds > 0) {
+        setSecondsLeft(remainingSeconds);
         return;
       }
 
-      const completedFocusCount =
-        mode === "pomodoro" ? tomatoes + 1 : tomatoes;
+      const completedFocusCount = mode === "pomodoro" ? tomatoes + 1 : tomatoes;
       const nextMode: TimerMode =
         mode === "pomodoro"
           ? completedFocusCount % 4 === 0
             ? "long"
             : "short"
           : "pomodoro";
+      const nextEndsAt =
+        (endsAt ?? Date.now()) + DURATIONS[nextMode] * 1000;
       const nextState: TimerState = {
         mode: nextMode,
         secondsLeft: DURATIONS[nextMode],
         running: true,
+        endsAt: nextEndsAt,
+        focusCount: completedFocusCount,
       };
 
       if (mode === "pomodoro") {
         setTomatoes(completedFocusCount);
       }
-      if (audioContextRef.current?.state === "running") {
-        playTimerChime(audioContextRef.current);
-      }
+      playBellSound();
       setMode(nextMode);
       setSecondsLeft(nextState.secondsLeft);
       setRunning(true);
+      setEndsAt(nextEndsAt);
       setShake(true);
       setTimeout(() => setShake(false), 600);
       broadcast(nextState);
-    }, 1000);
+    };
 
-    return () => clearTimeout(timeout);
-  }, [broadcast, mode, running, secondsLeft, tomatoes]);
+    updateTimer();
+    const interval = window.setInterval(updateTimer, 250);
+
+    return () => window.clearInterval(interval);
+  }, [broadcast, endsAt, mode, playBellSound, running, tomatoes]);
 
   useEffect(() => {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -150,10 +133,19 @@ export function usePomodoroApp() {
     let disposed = false;
 
     function receiveTimerState(state: TimerState) {
+      const receivedEndsAt =
+        state.running && Number.isFinite(state.endsAt)
+          ? state.endsAt
+          : state.running
+            ? Date.now() + state.secondsLeft * 1000
+            : null;
+
       isReceivingRef.current = true;
       setMode(state.mode);
       setSecondsLeft(state.secondsLeft);
       setRunning(state.running);
+      setEndsAt(receivedEndsAt);
+      setTomatoes(Number.isInteger(state.focusCount) ? state.focusCount : 0);
       setTimeout(() => {
         isReceivingRef.current = false;
       }, 0);
@@ -269,28 +261,48 @@ export function usePomodoroApp() {
       mode: nextMode,
       secondsLeft: DURATIONS[nextMode],
       running: false,
+      endsAt: null,
+      focusCount: tomatoes,
     };
     setMode(nextMode);
     setSecondsLeft(nextState.secondsLeft);
     setRunning(false);
+    setEndsAt(null);
     broadcast(nextState);
   }
 
   function toggleTimer() {
     const nextSeconds = secondsLeft === 0 ? DURATIONS[mode] : secondsLeft;
     const nextRunning = secondsLeft === 0 || !running;
+    const nextEndsAt = nextRunning
+      ? Date.now() + nextSeconds * 1000
+      : null;
     if (nextRunning) {
-      prepareAudio();
+      playBellSound();
     }
     setSecondsLeft(nextSeconds);
     setRunning(nextRunning);
-    broadcast({ mode, secondsLeft: nextSeconds, running: nextRunning });
+    setEndsAt(nextEndsAt);
+    broadcast({
+      mode,
+      secondsLeft: nextSeconds,
+      running: nextRunning,
+      endsAt: nextEndsAt,
+      focusCount: tomatoes,
+    });
   }
 
   function resetTimer() {
     setSecondsLeft(DURATIONS[mode]);
     setRunning(false);
-    broadcast({ mode, secondsLeft: DURATIONS[mode], running: false });
+    setEndsAt(null);
+    broadcast({
+      mode,
+      secondsLeft: DURATIONS[mode],
+      running: false,
+      endsAt: null,
+      focusCount: tomatoes,
+    });
   }
 
   async function copyRoomCode() {
