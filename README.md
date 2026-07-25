@@ -1,36 +1,153 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🍅 Pomodoro
 
-## Getting Started
+Um timer Pomodoro colaborativo com visual desenhado à mão, ciclos automáticos e sincronização em tempo real entre amigos.
 
-First, run the development server:
+As propostas para próximas versões estão organizadas em [README-IDEIAS.md](./README-IDEIAS.md).
+
+## Funcionalidades
+
+- Timer de foco de 25 minutos.
+- Pausa curta de 5 minutos.
+- Pausa longa de 15 minutos.
+- Transição automática entre foco e pausa.
+- Pausa longa automática após quatro ciclos de foco.
+- Indicador circular animado do tempo restante.
+- Alerta sonoro ao trocar de modo.
+- Tempo e modo atual exibidos no título da aba.
+- Salas compartilhadas por código.
+- Sincronização do modo, tempo e estado do timer via WebSocket.
+- Contagem de ciclos de foco concluídos.
+- Interface responsiva construída com Tailwind CSS.
+
+## Ciclo Pomodoro
+
+O primeiro ciclo é iniciado manualmente. Depois disso, os modos seguem automaticamente:
+
+```text
+Foco → Pausa curta → Foco → Pausa curta
+     → Foco → Pausa curta → Foco → Pausa longa
+     → Foco...
+```
+
+Ao finalizar um modo, o próximo começa imediatamente. A troca manual de modo pausa o timer.
+
+## Tecnologias
+
+- [Next.js 16](https://nextjs.org/)
+- [React 19](https://react.dev/)
+- [TypeScript](https://www.typescriptlang.org/)
+- [Tailwind CSS 4](https://tailwindcss.com/)
+- [WebSocket (`ws`)](https://github.com/websockets/ws)
+
+## Pré-requisitos
+
+- Node.js 20 ou mais recente.
+- npm.
+
+## Executando localmente
+
+Instale as dependências:
+
+```bash
+npm install
+```
+
+Inicie o servidor de desenvolvimento:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Acesse [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+O projeto utiliza um servidor Node personalizado para servir o Next.js e o endpoint WebSocket `/ws` na mesma porta.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Scripts
 
-## Learn More
+| Comando | Descrição |
+| --- | --- |
+| `npm run dev` | Inicia o Next.js e o WebSocket em desenvolvimento |
+| `npm run build` | Gera o build de produção |
+| `npm run start` | Inicia o servidor de produção |
+| `npm run lint` | Executa o ESLint |
 
-To learn more about Next.js, take a look at the following resources:
+Para usar outra porta:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+PORT=4000 npm run dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+No PowerShell:
 
-## Deploy on Vercel
+```powershell
+$env:PORT=4000
+npm run dev
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Salas compartilhadas
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Abra o aplicativo.
+2. Clique em **Gerar código de sala**.
+3. Compartilhe o código de seis caracteres.
+4. Em outro navegador ou dispositivo, escolha **Entrar na sala de um amigo**.
+5. Informe o mesmo código.
+
+As salas e seus estados são mantidos em memória pelo servidor. Eles são removidos quando todos os participantes saem e não sobrevivem a uma reinicialização do servidor.
+
+## Testando o final de um ciclo
+
+Para não precisar esperar 25 minutos, altere temporariamente as durações em:
+
+```text
+src/components/pomodoro/pomodoro-config.ts
+```
+
+Exemplo:
+
+```ts
+export const DURATIONS: Record<TimerMode, number> = {
+  pomodoro: 10,
+  short: 5,
+  long: 10,
+};
+```
+
+Salve o arquivo, selecione o modo novamente ou reinicie o timer e clique em **Iniciar**. Restaure os valores originais depois do teste.
+
+> Evite realizar esse teste dentro de uma sala compartilhada, pois o estado recebido de outro participante pode substituir a duração local.
+
+## Estrutura principal
+
+```text
+src/
+├── app/
+│   ├── globals.css
+│   ├── layout.tsx
+│   └── page.tsx
+└── components/
+    ├── pomodoro/
+    │   ├── DoodleBackground/
+    │   ├── ModeSelector/
+    │   ├── PomodoroApp/
+    │   │   ├── index.tsx
+    │   │   └── PomodoroApp.hook.tsx
+    │   ├── SharedRoomCard/
+    │   ├── TimerCard/
+    │   │   ├── index.tsx
+    │   │   └── TimerCard.hook.tsx
+    │   └── pomodoro-config.ts
+    └── ui/
+        ├── DoodleButton/
+        └── DoodleCard/
+```
+
+Os componentes visuais ficam em seus próprios diretórios e são exportados por `index.tsx`. Estados, efeitos e funções auxiliares de componentes são organizados em arquivos `NomeDoComponente.hook.tsx`.
+
+## Build de produção
+
+```bash
+npm run build
+npm run start
+```
+
+O servidor de produção utiliza a variável de ambiente `PORT` quando definida e, por padrão, inicia na porta `3000`.
