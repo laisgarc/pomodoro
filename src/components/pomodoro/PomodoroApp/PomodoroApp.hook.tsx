@@ -68,6 +68,22 @@ export function usePomodoroApp() {
     });
   }, []);
 
+  const unlockBellSound = useCallback(() => {
+    startAudioRef.current ??= new Audio(
+      "/floraphonic-hotel-bell-ding-2-202586.mp3",
+    );
+
+    const audio = startAudioRef.current;
+    audio.volume = 0;
+    void audio.play().then(() => {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.volume = 0.7;
+    }).catch(() => {
+      audio.volume = 0.7;
+    });
+  }, []);
+
   useEffect(() => {
     const minutes = Math.floor(secondsLeft / 60)
       .toString()
@@ -151,7 +167,16 @@ export function usePomodoroApp() {
         : `${protocol}//${window.location.host}/api/ws`;
     let disposed = false;
 
-    function receiveTimerState(state: TimerState, serverTime?: number) {
+    function receiveTimerState(
+      state: TimerState,
+      serverTime?: number,
+      playRemoteSound = false,
+    ) {
+      const currentState = timerStateRef.current;
+      const shouldPlaySound =
+        playRemoteSound &&
+        state.running &&
+        (!currentState.running || currentState.mode !== state.mode);
       const receivedEndsAt =
         state.running && Number.isFinite(state.endsAt)
           ? Number.isFinite(serverTime)
@@ -167,6 +192,9 @@ export function usePomodoroApp() {
       setRunning(state.running);
       setEndsAt(receivedEndsAt);
       setTomatoes(Number.isInteger(state.focusCount) ? state.focusCount : 0);
+      if (shouldPlaySound) {
+        playBellSound();
+      }
       setTimeout(() => {
         isReceivingRef.current = false;
       }, 0);
@@ -238,7 +266,7 @@ export function usePomodoroApp() {
           } else if (message.type === "MEMBER_COUNT") {
             setMemberCount(message.memberCount ?? 1);
           } else if (message.type === "STATE") {
-            receiveTimerState(message, message.serverTime);
+            receiveTimerState(message, message.serverTime, true);
           }
         } catch {
           // Payloads inválidos não devem interromper o timer.
@@ -262,12 +290,13 @@ export function usePomodoroApp() {
       socketRef.current = null;
       activeSocket?.close();
     };
-  }, []);
+  }, [playBellSound]);
 
   function setupRoom(code: string) {
     const normalizedCode = code.trim().toUpperCase();
     if (!normalizedCode) return;
 
+    unlockBellSound();
     pendingRoomRef.current = normalizedCode;
     if (socketRef.current?.readyState === WebSocket.OPEN) {
       socketRef.current.send(
