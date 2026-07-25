@@ -130,6 +130,7 @@ app.prepare().then(() => {
           roomCode: code,
           memberCount: room.clients.size,
           state: room.state,
+          serverTime: Date.now(),
         });
 
         broadcastMemberCount(room);
@@ -154,16 +155,29 @@ app.prepare().then(() => {
           return;
         }
 
+        const clientEndsAt = Number(msg.endsAt);
+        const clientSentAt = Number(msg.sentAt);
         const nextState = {
           mode: msg.mode,
           secondsLeft: Number(msg.secondsLeft ?? 0),
           running: Boolean(msg.running),
-          endsAt: msg.running ? Number(msg.endsAt) : null,
+          endsAt: msg.running
+            ? Date.now() +
+              Math.max(
+                0,
+                clientEndsAt -
+                  (Number.isFinite(clientSentAt) ? clientSentAt : Date.now()),
+              )
+            : null,
           focusCount: Number(msg.focusCount ?? 0),
         };
 
         room.state = nextState;
-        broadcastState(room, nextState, socket);
+        broadcastState(
+          room,
+          { ...nextState, serverTime: Date.now() },
+          socket,
+        );
       }
     });
 

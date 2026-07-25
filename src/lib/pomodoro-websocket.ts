@@ -84,6 +84,7 @@ function parseTimerState(message: Record<string, unknown>): TimerState | null {
   const secondsLeft = Number(message.secondsLeft);
   const running = Boolean(message.running);
   const endsAt = message.endsAt === null ? null : Number(message.endsAt);
+  const sentAt = Number(message.sentAt);
   const focusCount = Number(message.focusCount ?? 0);
 
   if (
@@ -102,7 +103,11 @@ function parseTimerState(message: Record<string, unknown>): TimerState | null {
     mode: message.mode,
     secondsLeft: Math.floor(secondsLeft),
     running,
-    endsAt: running ? endsAt : null,
+    endsAt:
+      running && endsAt !== null
+        ? Date.now() +
+          Math.max(0, endsAt - (Number.isFinite(sentAt) ? sentAt : Date.now()))
+        : null,
     focusCount,
   };
 }
@@ -197,7 +202,11 @@ async function ensureRedisSubscriber() {
       if (event.origin === hub.instanceId) return;
 
       if (event.type === "STATE") {
-        broadcastLocal(event.roomCode, { type: "STATE", ...event.state });
+        broadcastLocal(event.roomCode, {
+          type: "STATE",
+          ...event.state,
+          serverTime: Date.now(),
+        });
       } else {
         broadcastLocal(event.roomCode, {
           type: "MEMBER_COUNT",
@@ -298,6 +307,7 @@ async function joinRoom(connection: Connection, rawCode: unknown) {
     roomCode,
     memberCount,
     state,
+    serverTime: Date.now(),
   });
   await broadcastMemberCount(roomCode);
 }
@@ -345,7 +355,7 @@ async function handleMessage(connection: Connection, data: WebSocketData) {
   await writeRoomState(connection.roomCode, state);
   broadcastLocal(
     connection.roomCode,
-    { type: "STATE", ...state },
+    { type: "STATE", ...state, serverTime: Date.now() },
     connection.socket,
   );
   await publish({
