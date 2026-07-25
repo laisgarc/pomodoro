@@ -9,7 +9,7 @@ export type TimerState = {
 };
 
 export const DURATIONS: Record<TimerMode, number> = {
-  pomodoro: 15 * 60,
+  pomodoro: 25 * 60,
   short: 5 * 60,
   long: 15 * 60,
 };
